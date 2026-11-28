@@ -21,7 +21,7 @@ export function identity(raw) {
     try {
         const url = new URL(raw);
         // These URLs only identify a review; the daemon never opens them as fetch targets.
-        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || url.search || url.hash) return null;
+        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.search || url.hash) return null;
         const gh = /^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d*)\/?$/u.exec(url.pathname);
         const gl = /^\/(.+)\/-\/merge_requests\/([1-9]\d*)\/?$/u.exec(url.pathname);
         if (!gh && !gl) return null;
@@ -29,7 +29,7 @@ export function identity(raw) {
         const number = Number(gh ? gh[3] : gl[2]);
         const parts = project.split("/");
         if (parts.length < 2 || parts.length > 20 || !parts.every((part) => SEGMENT.test(part)) || !Number.isSafeInteger(number)) return null;
-        return { host: url.hostname.toLowerCase(), forge: gh ? "github" : "gitlab", project, number };
+        return { host: url.hostname.toLowerCase(), port: url.port, forge: gh ? "github" : "gitlab", project, number };
     } catch { return null; }
 }
 
@@ -87,7 +87,9 @@ export function assertReviewIdentity(raw, target) {
     if (typeof raw !== "string") fail("review_url_missing");
     const canonical = identity(raw);
     if (!canonical || canonical.forge !== target.forge) fail("review_url_invalid");
-    if (canonical.host !== target.host) fail("review_host_mismatch");
+    // Accept the forge's own web port. A caller-supplied port must agree with it,
+    // and is never passed to the CLI or used to make a network request.
+    if (canonical.host !== target.host || (target.port && canonical.port !== target.port)) fail("review_host_mismatch");
     if (!sameProject(canonical.project, target.project, target.forge)) fail("review_project_mismatch");
     if (canonical.number !== target.number) fail("review_number_mismatch");
 }
