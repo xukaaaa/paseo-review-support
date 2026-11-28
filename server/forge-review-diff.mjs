@@ -87,9 +87,9 @@ async function snapshot(get, target, endpoint) {
     const gitlab = target.forge === "gitlab";
     const canonical = identity(gitlab ? value?.web_url : value?.html_url);
     if (!canonical || canonical.forge !== target.forge || canonical.host !== target.host ||
-        !sameProject(canonical.project, target.project, target.forge) || canonical.number !== target.number) fail("invalid_response");
+        !sameProject(canonical.project, target.project, target.forge) || canonical.number !== target.number) fail("review_identity_mismatch");
     const shas = gitlab ? [value?.diff_refs?.base_sha, value?.diff_refs?.start_sha, value?.diff_refs?.head_sha] : [value?.base?.sha, value?.head?.sha];
-    if (!shas.every((sha) => typeof sha === "string" && SHA.test(sha))) fail("invalid_response");
+    if (!shas.every((sha) => typeof sha === "string" && SHA.test(sha))) fail("review_revision_unavailable");
     if (!gitlab && !isCount(value.changed_files)) fail("invalid_response");
     const changes = gitlab ? value.changes_count : String(value.changed_files);
     const count = typeof changes === "string" && /^\d+$/u.test(changes) && isCount(Number(changes)) ? Number(changes) : null;
@@ -163,7 +163,7 @@ export async function handleForgeReviewDiff(session, msg) {
         for (let page = 1; files.length < limit; page++) {
             const entries = await get(`${endpoint}/${gitlab ? "diffs" : "files"}?per_page=${PAGE_SIZE}&page=${page}`);
             if (!Array.isArray(entries) || entries.length > PAGE_SIZE ||
-                (!gitlab && entries.length !== Math.min(PAGE_SIZE, before.count - files.length))) fail("invalid_response");
+                (!gitlab && entries.length !== Math.min(PAGE_SIZE, before.count - files.length))) fail("invalid_file_page");
             for (const entry of entries) {
                 const file = gitlab ? gitLabEntry(entry) : {
                     path: entry?.filename, previousPath: entry?.previous_filename, status: entry?.status,
@@ -173,7 +173,7 @@ export async function handleForgeReviewDiff(session, msg) {
                 if (typeof path !== "string" || !path || path.length > 4096 || seen.has(path) ||
                     (previousPath !== undefined && (typeof previousPath !== "string" || previousPath.length > 4096)) ||
                     !["added", "removed", "modified", "renamed", "copied", "changed", "unchanged"].includes(status) ||
-                    !((gitlab && additions === null && deletions === null) || (isCount(additions) && isCount(deletions)))) fail("invalid_response");
+                    !((gitlab && additions === null && deletions === null) || (isCount(additions) && isCount(deletions)))) fail("invalid_file_entry");
                 seen.add(path);
                 if (file.patch) {
                     const bytes = Buffer.byteLength(JSON.stringify(file.patch));

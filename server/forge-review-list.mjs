@@ -7,9 +7,9 @@ let active = 0;
 
 function mapMR(mr, project, host) {
     if (!Number.isSafeInteger(mr?.iid) || mr.iid < 1 || typeof mr.title !== "string" ||
-        !["opened", "closed", "merged", "locked"].includes(mr.state)) return null;
+        !["opened", "closed", "merged", "locked"].includes(mr.state)) throw new ReviewDiffError("invalid_review_entry");
     const canonical = `https://${host}/${project}/-/merge_requests/${mr.iid}`;
-    if (mr.web_url !== canonical) return null;
+    if (mr.web_url !== canonical) throw new ReviewDiffError("review_identity_mismatch");
     return {
         kind: "change_request", forge: "gitlab", number: mr.iid, title: mr.title, url: canonical,
         state: mr.state === "opened" ? "open" : mr.state, projectPath: project,
@@ -46,9 +46,9 @@ export async function handleForgeReviewList(session, msg) {
         const requestSignal = session.delivery.requestSignal;
         const signal = requestSignal ? AbortSignal.any([deadline, requestSignal]) : deadline;
         const entries = await readGitLab(cwd, host, endpoint, signal);
-        if (!Array.isArray(entries) || entries.length > PAGE_SIZE) return respond({ error: "invalid_response" });
+        if (!Array.isArray(entries) || entries.length > PAGE_SIZE) return respond({ error: "invalid_review_page" });
         const items = entries.map((entry) => mapMR(entry, location.path, host));
-        if (items.some((item) => !item) || new Set(items.map((item) => item.number)).size !== items.length) return respond({ error: "invalid_response" });
+        if (new Set(items.map((item) => item.number)).size !== items.length) return respond({ error: "duplicate_review_entry" });
         return respond({ items, createdBefore, nextPage: entries.length === PAGE_SIZE ? page + 1 : null });
     } catch (error) {
         return respond({ error: error instanceof ReviewDiffError ? error.code : "forge_read_failed" });
