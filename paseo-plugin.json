@@ -1,0 +1,6 @@
+{
+  "id": "review-support",
+  "name": "PR / MR Review Support",
+  "description": "Read GitHub PR and GitLab MR patches and list GitLab MRs in pages. Does not write to the forge.",
+  "requirements": { "paseo": ">=0.17.3" }
+}
