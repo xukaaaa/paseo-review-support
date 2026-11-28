@@ -1,5 +1,5 @@
 import { forgeWebHost, parseGitRemoteLocation } from "./git-remote.mjs";
-import { readGitLab, ReviewDiffError } from "./forge-review-diff.mjs";
+import { assertReviewIdentity, readGitLab, ReviewDiffError } from "./forge-review-diff.mjs";
 
 const PAGE_SIZE = 50;
 const segment = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,100}$/u;
@@ -8,10 +8,9 @@ let active = 0;
 function mapMR(mr, project, host) {
     if (!Number.isSafeInteger(mr?.iid) || mr.iid < 1 || typeof mr.title !== "string" ||
         !["opened", "closed", "merged", "locked"].includes(mr.state)) throw new ReviewDiffError("invalid_review_entry");
-    const canonical = `https://${host}/${project}/-/merge_requests/${mr.iid}`;
-    if (mr.web_url !== canonical) throw new ReviewDiffError("review_identity_mismatch");
+    assertReviewIdentity(mr.web_url, {host, project, number: mr.iid, forge: "gitlab"});
     return {
-        kind: "change_request", forge: "gitlab", number: mr.iid, title: mr.title, url: canonical,
+        kind: "change_request", forge: "gitlab", number: mr.iid, title: mr.title, url: mr.web_url,
         state: mr.state === "opened" ? "open" : mr.state, projectPath: project,
         body: typeof mr.description === "string" ? mr.description.slice(0, 20_000) : undefined,
         headRefName: typeof mr.source_branch === "string" ? mr.source_branch : undefined,

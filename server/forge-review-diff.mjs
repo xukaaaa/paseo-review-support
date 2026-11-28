@@ -17,10 +17,11 @@ export class ReviewDiffError extends Error {
 const fail = (code) => { throw new ReviewDiffError(code); };
 const isCount = (v) => Number.isSafeInteger(v) && v >= 0;
 
-function identity(raw) {
+export function identity(raw) {
     try {
         const url = new URL(raw);
-        if (url.protocol !== "https:" || url.username || url.password || url.port || url.search || url.hash) return null;
+        // These URLs only identify a review; the daemon never opens them as fetch targets.
+        if (!["https:", "http:"].includes(url.protocol) || url.username || url.password || url.port || url.search || url.hash) return null;
         const gh = /^\/([^/]+)\/([^/]+)\/pull\/([1-9]\d*)\/?$/u.exec(url.pathname);
         const gl = /^\/(.+)\/-\/merge_requests\/([1-9]\d*)\/?$/u.exec(url.pathname);
         if (!gh && !gl) return null;
@@ -82,12 +83,20 @@ function sameProject(first, second, forge) {
     return forge === "github" ? first.toLowerCase() === second.toLowerCase() : first === second;
 }
 
+export function assertReviewIdentity(raw, target) {
+    if (typeof raw !== "string") fail("review_url_missing");
+    const canonical = identity(raw);
+    if (!canonical || canonical.forge !== target.forge) fail("review_url_invalid");
+    if (canonical.host !== target.host) fail("review_host_mismatch");
+    if (!sameProject(canonical.project, target.project, target.forge)) fail("review_project_mismatch");
+    if (canonical.number !== target.number) fail("review_number_mismatch");
+}
+
 async function snapshot(get, target, endpoint) {
     const value = await get(endpoint);
     const gitlab = target.forge === "gitlab";
-    const canonical = identity(gitlab ? value?.web_url : value?.html_url);
-    if (!canonical || canonical.forge !== target.forge || canonical.host !== target.host ||
-        !sameProject(canonical.project, target.project, target.forge) || canonical.number !== target.number) fail("review_identity_mismatch");
+    assertReviewIdentity(gitlab ? value?.web_url : value?.html_url, target);
+
     const shas = gitlab ? [value?.diff_refs?.base_sha, value?.diff_refs?.start_sha, value?.diff_refs?.head_sha] : [value?.base?.sha, value?.head?.sha];
     if (!shas.every((sha) => typeof sha === "string" && SHA.test(sha))) fail("review_revision_unavailable");
     if (!gitlab && !isCount(value.changed_files)) fail("invalid_response");
